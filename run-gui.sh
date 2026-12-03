@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Open TilesDE in a real graphical window you can click: boots the Kiln/Debian aarch64 VM
+# Open TilesDE in a real graphical window you can click: boots the Taoci/Debian aarch64 VM
 # (its screen is the QEMU window on this Mac), builds the shell in the VM, and starts it
 # as a floating phone-sized window inside the VM's live Sway session.
 #

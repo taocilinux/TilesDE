@@ -34,7 +34,7 @@ Sway, Python 3, `foot` (terminal app), and for the real device features
 (`bluetoothctl`), `brightnessctl`. Missing hardware tools just grey out the
 matching toggle.
 
-Debian / Kiln:
+Debian / Taoci:
 
 ```bash
 sudo apt install build-essential cmake ninja-build pkg-config \
@@ -56,7 +56,7 @@ sudo apk add build-base cmake samurai pkgconf \
 ## Build
 
 ```bash
-git clone https://github.com/kilnorg/TilesDE
+git clone https://github.com/taocilinux/TilesDE
 cd TilesDE/shell
 cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
 cmake --build build
