@@ -3,7 +3,7 @@ import QtQuick
 import FlowShell
 
 // Design tokens. Default: "Tiles" (Windows-Phone-style flat black/white with solid accent tiles, see docs/tiles-spec.md).
-// Previous default: "AnthropicGlassIcons" (alias anthropic-glass-icons): flat Kiln cut-paper wallpaper,
+// Previous default: "AnthropicGlassIcons" (alias anthropic-glass-icons): flat Taoci cut-paper wallpaper,
 // flat paper surfaces with hairline strokes, serif clock, Liquid-Glass ICONS only.
 // Others stay selectable: LiquidGlass (full-surface glass), Minimalist, MaterialYou, AnthropicDesign.
 // Runtime: Theme.select("minimalist"); Theme.dark = true.
@@ -65,7 +65,7 @@ QtObject {
                      glassTint: "#1b1b1b", glyph: "light" } },
         AnthropicGlassIcons: {
             surfGlass: false, iconGlass: true, radius: 14, tileRadius: 17, blur: 0, refraction: 0, bezel: 1, rim: 0,
-            wall: { light: "qrc:/FlowShell/assets/wallpapers/kiln-light.png", dark: "qrc:/FlowShell/assets/wallpapers/night-paper-dark.png" },
+            wall: { light: "qrc:/FlowShell/assets/wallpapers/taoci-light.png", dark: "qrc:/FlowShell/assets/wallpapers/night-paper-dark.png" },
             light: { text: "#141413", dim: "#6b6a64", accent: "#D97757", tint: "#FAF9F5", tintA: 0.0, rim: "#ffffff", flat: "#FAF9F5F7",
                      hair: "#3d3929", onWall: "#FAF9F5", w0: "#D97757", w1: "#D97757", w2: "#D97757", w3: "#D97757", icon: "#2B2A26", card: "#FAF9F5",
                      glassTint: "#FAF9F5", glyph: "dark" },

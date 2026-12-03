@@ -11,7 +11,7 @@
 | 7 | Icons: ink-outline fallback (outline tile + initial). No icon pack loaded | Icon theme choice open (inbox: "Icon themes?"). |
 | 8 | Wallpaper: procedural shader (`wallpaper.frag`) from theme colours | No assets/licence issues; gives the lens structure to bend. |
 | 9 | Fonts: Inter (present in the VM) for all themes except AnthropicDesign (generic serif) | Open question for the user. |
-| 10 | Services are mocked (`Services` QObject): wifi/bt/airplane/rotation/dnd/brightness/volume/signal; battery read from `/sys/class/power_supply` else 78 %; notifications mock list | kiln-notifs / flow-* D-Bus bridges are the next step; the property names are the intended binding surface. `FLOWDE_MOCK=0` reserved for the real bridge. |
+| 10 | Services are mocked (`Services` QObject): wifi/bt/airplane/rotation/dnd/brightness/volume/signal; battery read from `/sys/class/power_supply` else 78 %; notifications mock list | taoci-notifs / flow-* D-Bus bridges are the next step; the property names are the intended binding surface. `FLOWDE_MOCK=0` reserved for the real bridge. |
 | 11 | Shell control socket = shell is a `QLocalServer` at `$FLOWDE_SHELL_SOCKET` (JSON lines); compositor connects as client and pushes gestures | Lets tests/tools drive the shell without the compositor too. Protocol in `compositor/src/protocol.rs`. |
 | 12 | Compositor = own lean Smithay 0.7 crate, NOT depending on fede-compositor/fede-wm | See `mobile-needs-from-fede.md`. |
 | 13 | Shell is an xdg fullscreen toplevel with app_id `flowde-shell` (base layer); apps are fullscreen toplevels, one visible; "home/switcher/shade" gestures bring the shell forward | LayerShellQt is not installed; shade-over-app needs the shell as a layer-shell overlay (TODO). |

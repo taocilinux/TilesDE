@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Regenerate shell/assets from the FeDe repo (read-only source): ink icons recoloured SVG copies in two inks (needs the Qt SVG image plugin: qt6-svg-plugins),
-# Kiln wallpapers copied. Credit: FeDe/Kiln artwork, MIT OR Apache-2.0 (fede/assets/wallpapers/LICENSE.md).
+# Taoci wallpapers copied. Credit: FeDe/Taoci artwork, MIT OR Apache-2.0 (fede/assets/wallpapers/LICENSE.md).
 set -e
 R="$(cd "$(dirname "$0")/../../.." && pwd)"; F="$R/fede/assets"; [ -d "$F" ] || F="$R/glaze/assets"   # the FeDe repo was renamed (glaze)
 H="$(cd "$(dirname "$0")/.." && pwd)/assets"
@@ -12,5 +12,5 @@ for n in apps browser calendar clock folder lock search settings terminal bell v
     sed "s/currentColor/$col/g" "$IN" > "$H/icons/$n-$name.svg"
   done
 done
-cp "$F/wallpapers/kiln/kiln-light-portrait-1080x2340.png" "$H/wallpapers/kiln-light.png"
+cp "$F/wallpapers/taoci/taoci-light-portrait-1080x2340.png" "$H/wallpapers/taoci-light.png"
 cp "$F/wallpapers/night-paper/night-paper-dark-portrait-1080x2340.png" "$H/wallpapers/night-paper-dark.png"

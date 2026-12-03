@@ -32,7 +32,7 @@ recogniser and JSON protocol live in a portable lib (`compositor/src/{gesture,pr
 5. **Control socket**: new messages `touch`, `swipe`, `rotate`, `state` (see `compositor/src/protocol.rs`)
    and server-push events (`gesture`, `rotation`) so shells need not own a second socket.
 6. **ext-session-lock** is already in fede (`handlers/session_lock.rs`); mobile would reuse it as is for
-   kiln-lock. Not wired in `compositor/` yet.
+   taoci-lock. Not wired in `compositor/` yet.
 7. **Layer-shell overlay layer for the shade** and keyboard-interactivity handling (Qt shell via
    LayerShellQt). `compositor/` accepts wlr-layer-shell surfaces (Space renders them) but the prototype
    shell is a plain xdg fullscreen toplevel (app_id `flowde-shell`).
