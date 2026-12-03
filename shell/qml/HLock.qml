@@ -5,12 +5,13 @@ import FlowShell
 Item {
     id: root
     property real progress: 0
+    property bool asleep: false
     property date now: new Date()
     readonly property int count: Services.notifications.count !== undefined ? Services.notifications.count : 0
-    Timer { interval: 5000; running: root.visible; repeat: true; onTriggered: root.now = new Date() }
+    Timer { interval: 5000; running: root.visible && !root.asleep; repeat: true; onTriggered: root.now = new Date() }
     y: Math.min(0, -progress * height)
     visible: progress < 0.999
-    ShaderEffectSource { anchors.fill: parent; z: -2; sourceItem: Theme.backdropItem; live: root.visible; hideSource: false }
+    ShaderEffectSource { anchors.fill: parent; z: -2; sourceItem: Theme.backdropItem; live: root.visible && !root.asleep; hideSource: false }
     Rectangle { anchors.fill: parent; z: -1; color: "#33000000" }
 
     Column {

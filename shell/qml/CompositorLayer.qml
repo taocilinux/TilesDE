@@ -6,7 +6,7 @@ import FlowShell
 // The shell as a Wayland compositor (QtWayland.Compositor). Third-party windows become AppWindow cards inside the
 // shell scene, so they animate, stack and take input like any other shell page. Replaces tools/tiles-wm.py.
 // Main drives it: `p` is the shared app progress (appP), `from` the tapped tile, `kbH` the on-screen keyboard height.
-// It reports back through state() (same shape tiles-wm.json had) and the signals below.
+// It reports back through wmState() (same shape tiles-wm.json had) and the signals below.
 Item {
     id: layer
     required property var host            // the shell Window (compositor output)
@@ -24,12 +24,12 @@ Item {
     property int _next: 1
     readonly property bool imActive: ImBridge.active && shownId > 0
     readonly property alias imTarget: imTarget
-    signal stateChanged
+    signal wmChanged
     signal windowShown(int id)
     signal windowClosed(int id)           // the shown window went away
 
-    function touch() { Qt.callLater(stateChanged) }
-    function state() {
+    function touch() { Qt.callLater(wmChanged) }
+    function wmState() {
         const l = []
         for (const k in wins) { const w = wins[k]; if (w.registered && !w.dead) l.push({ id: w.wid, app_id: w.appId || "app", title: w.title, thumb: w.thumb }) }
         l.sort((a, b) => a.id - b.id)

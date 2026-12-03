@@ -61,6 +61,7 @@ Window {
     function openSettings(name) {
         shadeP = 0; home.searchOpen = false; overlay = ""
         if (page === "lock") page = "home"
+        if (!settingsOpen) settings.reset()
         settingsOpen = true
         if (name !== "") settings.open(name)
         settings.forceActiveFocus()
@@ -121,7 +122,7 @@ Window {
         }
     }
     Timer {
-        interval: 400; repeat: true; running: win.wmScript !== ""
+        interval: 400; repeat: true; running: win.wmScript !== "" && !win.asleep; triggeredOnStart: true
         onTriggered: {
             const t = Sys.readText(Sys.runtimeDir() + "/tiles-wm.json", 65536)
             if (t === "" || t === win._extRaw) return
@@ -129,7 +130,7 @@ Window {
             try { win.applyWm(JSON.parse(t)) } catch (e) {}
         }
     }
-    Connections { target: win.comp; ignoreUnknownSignals: true; function onStateChanged() { win.applyWm(win.comp.state()) } }
+    Connections { target: win.comp; ignoreUnknownSignals: true; function onWmChanged() { win.applyWm(win.comp.wmState()) } }
     property string _extRaw: ""
     Timer { id: launchTimer; interval: 8000; onTriggered: if (win.appLaunching) win.gesture("home") }
     
@@ -137,9 +138,13 @@ Window {
     property real lockP: StartPage === "lock" ? 0 : 1
     property real shadeP: StartPage === "shade" ? 1 : 0
     property real switchP: StartPage === "switcher" ? 1 : 0
+    property bool lockDragging: false
+    property bool navOn: StartPage !== "lock"     // nav buttons arrive after the tiles when unlocking
+    Timer { id: navDelay; interval: 380; onTriggered: win.navOn = win.lockP > 0.9 }
+    onLockPChanged: { if (lockP < 0.9) { navOn = false; navDelay.stop() } else if (!navOn && !navDelay.running) navDelay.start() }
     onPageChanged: { lockP = page === "lock" ? 0 : 1; switchP = page === "switcher" ? 1 : 0; appP = page === "app" ? 1 : 0 }
 
-    Behavior on lockP { enabled: !lockDrag.active && !Theme.reduceMotion; SpringAnimation { spring: 3.2; damping: 0.32; epsilon: 0.002; mass: 1; modulus: 0 } }
+    Behavior on lockP { enabled: !win.lockDragging && !Theme.reduceMotion; NumberAnimation { duration: 450; easing.type: Easing.OutCubic } }
     Behavior on shadeP { enabled: !shadeDrag.active && !shadeCloseDrag.active && !Theme.reduceMotion; SpringAnimation { spring: 3.4; damping: 0.3; epsilon: 0.002 } }
     Behavior on switchP { enabled: !Theme.reduceMotion; SpringAnimation { spring: 3.2; damping: 0.32; epsilon: 0.002 } }
 
@@ -160,7 +165,14 @@ Window {
         else if (StartPage === "edit") home.start.enterEdit()
         else if (StartPage === "alpha") { home.showApps(); home.allApps.alpha.open = true }
     }
+    property bool powerMenu: false
+    Binding { target: Theme; property: "animPause"; value: win.asleep || win.appS > 0.99 }
+    property bool asleep: false          // screen off: stop idle animations/timers
+    property real powerY: 0
     function screenCmd(v) {
+        if (v === "powermenu") { shadeP = 0; powerY = 0; powerMenu = true; return }
+        if (v === "wake") { asleep = false; return }
+        if (v === "sleep") { asleep = true; powerMenu = false; shadeP = 0; settingsOpen = false; overlay = ""; page = "lock"; return }
         if (v === "settings") { openSettings("home"); return }
         if (v === "settings-theme") { openSettings("start+theme"); return }
         if (v === "settings-lock") { openSettings("lock screen"); return }
@@ -194,6 +206,7 @@ Window {
             if (k === "theme") Theme.select(v)
             else if (k === "open") win.openApp(v, Qt.rect(root.width / 2 - 31, root.height * 0.2, 62, 62), false)
             else if (k === "screen") win.screenCmd(v)
+            else if (k === "lockp") { win.lockDragging = true; win.lockP = parseFloat(v) }
             else if (k === "settings") { if (v === "back") settings.back(); else if (v === "close") win.closeSettings(); else win.openSettings(v) }
             else if (k === "scroll") win.scrollSettings(v)
             else if (k === "shot") win.contentItem.grabToImage(function(r) { r.saveToFile(v) })   // test hook: PNG of the window
@@ -251,6 +264,7 @@ Window {
     // Back: the first closer that has something to close consumes the gesture (topmost layer first).
     function backStack() {
         const closers = [
+            () => { if (!powerMenu) return false; powerMenu = false; return true },
             () => { if (!kb.shown) return false; oskDismissed = true; extOsk = false; return true },          // keyboard
             () => { if (extShown <= 0) return false; wmSend("close " + extShown); return true },             // third-party window
             () => { if (shadeP <= 0.5) return false; shadeP = 0; return true },                              // shade / quick settings
@@ -266,11 +280,12 @@ Window {
     }
 
     // Native session (compositor mode): power button, idle, lock-before-sleep, volume keys, rotation
-    function screenSleep() { if (Session.screenOn) { shadeP = 0; page = "lock"; lockP = 0; Session.screenOff() } }
+    function screenSleep() { if (Session.screenOn) { screenCmd("sleep"); lockP = 0; Session.screenOff() } }
     Connections {
         target: Session
         function onPowerPressed() { if (Session.screenOn) win.screenSleep(); else Session.screenWake() }
-        function onPowerHeld() { win.screenCmd("shade") }
+        function onPowerHeld() { win.screenCmd("powermenu") }
+        function onScreenOnChanged() { win.asleep = !Session.screenOn }
         function onIdle() { win.screenSleep() }
         function onLockRequested() { win.screenSleep() }
         function onVolumeKey(d) { Services.volume = Services.volume + d * 0.06 }
@@ -284,7 +299,7 @@ Window {
         // design width 540; height follows the window aspect
         width: 540; height: Math.round(win.height * 540 / Math.max(1, win.width))
         scale: win.width / 540; transformOrigin: Item.TopLeft
-        Wallpaper { id: wall; anchors.fill: parent; visible: HydrogenMode || win.lockP < 0.995 }
+        Wallpaper { id: wall; anchors.fill: parent; visible: HydrogenMode || win.lockP < 0.995; active: win.appS < 0.99 }
         Rectangle { anchors.fill: parent; color: "black"; opacity: HydrogenMode ? 0 : win.lockP }
         // one shared, quarter-resolution snapshot of the wallpaper feeds every glass panel
         ShaderEffectSource {
@@ -293,7 +308,7 @@ Window {
             width: root.width; height: root.height
             textureSize: Qt.size(Math.max(1, root.width / 4), Math.max(1, root.height / 4))
             smooth: true
-            Timer { interval: 1500; running: !Theme.reduceMotion && Theme.quality < 2; repeat: true; onTriggered: bsrc.scheduleUpdate() }
+            Timer { interval: 4000; running: !Theme.reduceMotion && Theme.quality < 2 && !win.asleep && win.appS < 0.99; repeat: true; onTriggered: bsrc.scheduleUpdate() }
             Connections { target: Theme; function onWallpaperSourceChanged() { Qt.callLater(bsrc.scheduleUpdate) } function onNameChanged() { Qt.callLater(bsrc.scheduleUpdate) } function onDarkChanged() { Qt.callLater(bsrc.scheduleUpdate) } }
             Timer { interval: 400; running: true; onTriggered: bsrc.scheduleUpdate() }
         }
@@ -337,12 +352,12 @@ Window {
         // Wayland windows of third-party apps (compositor mode only)
         Loader {
             id: compLoader
-            anchors.fill: parent; z: 15
+            anchors.fill: parent; z: 15.5   // above AppPage (launch placeholder)
             Component.onCompleted: if (CompositorMode) setSource("CompositorLayer.qml", {
                 host: win, p: Qt.binding(() => win.appS), from: Qt.binding(() => win.appRect), shrink: Qt.binding(() => win.appDrag),
                 kbH: Qt.binding(() => kb.visibleH), autoShow: Qt.binding(() => win.page !== "lock") })
         }
-        AppPage { id: appPage; anchors.fill: parent; name: win.appName; from: win.appRect; p: win.appS; sw: root.width; sh: root.height; launching: win.appLaunching; kbH: kb.visibleH; z: 15; shrink: win.appDrag; onBack: win.gesture("home") }
+        AppPage { id: appPage; anchors.fill: parent; enabled: win.page === "app"; name: win.appName; from: win.appRect; p: win.appS; sw: root.width; sh: root.height; launching: win.appLaunching; kbH: kb.visibleH; z: 15; shrink: win.appDrag; onBack: win.gesture("home") }
         SettingsApp {
             id: settings
             anchors.fill: parent; anchors.bottomMargin: 56 + kb.visibleH; z: 16
@@ -362,8 +377,8 @@ Window {
         }
         Loader { id: lockLoader; anchors.fill: parent; z: 19
             sourceComponent: HydrogenMode ? hLockComp : lockComp }
-        Component { id: lockComp; LockScreen { progress: win.lockP } }
-        Component { id: hLockComp; HLock { progress: win.lockP } }
+        Component { id: lockComp; LockScreen { progress: win.lockP; asleep: win.asleep } }
+        Component { id: hLockComp; HLock { progress: win.lockP; asleep: win.asleep } }
 
         // left-edge back swipe: current page follows the finger, the previous one peeks beneath
         EdgeBackGesture {
@@ -382,18 +397,24 @@ Window {
         }
 
         // lock: swipe up. Full-size pickable layer so the home screen underneath never takes the touch.
+        // MouseArea (touch is delivered as synthesized mouse), follows the finger 1:1, releases into the spring on lockP.
         Item {
+            id: lockArea
             anchors.fill: parent; z: 19
-            visible: win.page === "lock"
+            enabled: win.page === "lock"; visible: win.page === "lock"
+            property real vy: 0
             DragHandler {
                 id: lockDrag
-                enabled: win.page === "lock"
-                target: null; xAxis.enabled: false; dragThreshold: 4
+                target: null; xAxis.enabled: false; dragThreshold: 2
                 grabPermissions: PointerHandler.CanTakeOverFromAnything
-                // lock screen follows the finger 1:1 (LockScreen.y = -progress * height)
-                onTranslationChanged: if (active) win.lockP = Math.max(0, Math.min(1, -translation.y / root.height))
-                onActiveChanged: if (!active) {
-                    if (win.lockP > 0.25 || centroid.velocity.y < -900) win.page = "home"
+                onTranslationChanged: if (active) {
+                    lockArea.vy = centroid.velocity.y
+                    win.lockP = Math.max(0, Math.min(1, -translation.y / root.height))
+                }
+                onActiveChanged: {
+                    if (active) { win.lockDragging = true; return }
+                    win.lockDragging = false
+                    if (win.lockP > 0.25 || lockArea.vy < -900) win.page = "home"
                     else { win.page = "lock"; win.lockP = 0 }
                 }
             }
@@ -405,6 +426,7 @@ Window {
             z: 21; anchors { top: parent.top; left: parent.left; right: parent.right } height: 44
             DragHandler {
                 id: shadeDrag
+                enabled: win.page !== "lock"
                 target: null; xAxis.enabled: false
                 onTranslationChanged: if (active) win.shadeP = Math.max(0, Math.min(1, translation.y / (root.height * 0.4)))
                 onActiveChanged: if (!active) win.shadeP = win.shadeP > 0.3 ? 1 : 0
@@ -416,6 +438,7 @@ Window {
             // swipe up on shade closes it
             DragHandler {
                 id: shadeCloseDrag
+                enabled: win.shadeP > 0.05
                 target: null; xAxis.enabled: false
                 onTranslationChanged: if (active) win.shadeP = Math.max(0, Math.min(1, 1 + translation.y / (root.height * 0.4)))
                 onActiveChanged: if (!active) win.shadeP = win.shadeP > 0.7 ? 1 : 0
@@ -444,9 +467,49 @@ Window {
             MouseArea { anchors.fill: parent; anchors.margins: -8; onClicked: { if (win.comp) { win.extOsk = true; win.oskDismissed = false } } }
         }
         Connections { target: kb; function onVisibleHChanged() { win.wmSend("kb " + (win.extShown > 0 ? Math.round(kb.visibleH) : 0)) } }
+        // power menu: hold the power button; swipe down to power off
+        Item {
+            id: pwr
+            z: 60; anchors.fill: parent
+            visible: win.powerMenu
+            opacity: win.powerMenu ? 1 : 0
+            Behavior on opacity { NumberAnimation { duration: 160 } }
+            property bool going: false
+            Rectangle { anchors.fill: parent; color: "black"; opacity: 0.88 }
+            MouseArea { anchors.fill: parent }
+            Rectangle {
+                id: pcard
+                width: parent.width; height: parent.height
+                y: Math.max(0, win.powerY) - (pwr.going ? 0 : 0)
+                color: Theme.accent
+                Behavior on y { enabled: !pdrag.active && !pwr.going; NumberAnimation { duration: 220; easing.type: Easing.OutCubic } }
+                Column {
+                    anchors { left: parent.left; right: parent.right; top: parent.top; topMargin: 120; leftMargin: 36; rightMargin: 36 }
+                    spacing: 18
+                    Text { text: pwr.going ? "powering off..." : "swipe down to power off"; color: Theme.onColor(Theme.accent); font.pixelSize: 38; font.weight: Font.Light; wrapMode: Text.WordWrap; width: parent.width }
+                    Text { visible: !pwr.going; text: "restart"; color: Theme.onColor(Theme.accent); font.pixelSize: 26; opacity: 0.85
+                        MouseArea { anchors.fill: parent; anchors.margins: -16; onClicked: { pwr.going = true; Sys.launch("systemctl", ["reboot"]) } } }
+                    Text { visible: !pwr.going; text: "cancel"; color: Theme.onColor(Theme.accent); font.pixelSize: 26; opacity: 0.85
+                        MouseArea { anchors.fill: parent; anchors.margins: -16; onClicked: win.powerMenu = false } }
+                }
+                Rectangle { anchors { horizontalCenter: parent.horizontalCenter; bottom: parent.bottom; bottomMargin: 90 } width: 90; height: 6; radius: 3; color: Theme.onColor(Theme.accent); opacity: 0.6; visible: !pwr.going }
+                DragHandler {
+                    id: pdrag
+                    target: null; xAxis.enabled: false
+                    enabled: !pwr.going
+                    onTranslationChanged: if (active) win.powerY = Math.max(0, translation.y)
+                    onActiveChanged: if (!active) {
+                        if (win.powerY > root.height * 0.3) { pwr.going = true; win.powerY = root.height; Sys.launch("systemctl", ["poweroff"]) }
+                        else win.powerY = 0
+                    }
+                }
+            }
+        }
         NavBar {
             z: 50; anchors { bottom: parent.bottom; left: parent.left; right: parent.right }
-            visible: win.lockP > 0.9
+            visible: opacity > 0.01
+            opacity: win.navOn ? 1 : 0
+            Behavior on opacity { NumberAnimation { duration: 220 } }
             ink: Theme.text
             onBack: win.gesture("back")
             onBackHeld: win.gesture("switcher")

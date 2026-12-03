@@ -136,6 +136,7 @@ Item {
         switch (id) {
         case "calendar": return { face: "calendar", big: Qt.formatDate(d, "d"), line1: Qt.formatDate(d, "dddd"), line2: lt.title === "" ? "No upcoming events" : lt.title + ", " + lt.subtitle, img: "" }
         case "photos": return { face: "photo", big: "", line1: lt.title, line2: lt.subtitle, img: lt.imageSource }
+        case "weather": return { face: "weather", big: lt.big, line1: lt.title, line2: lt.subtitle, img: "" }
         case "people": return { face: "contact", big: "", line1: lt.title, line2: lt.subtitle, img: "" }
         default: return { face: "text", big: big, line1: lt.title, line2: lt.subtitle, img: lt.imageSource }
         }
@@ -501,7 +502,7 @@ Item {
                     }
                     SequentialAnimation {
                         id: enterAnim
-                        PauseAnimation { duration: cell.tid === root.heroTid ? 0 : (cell.lay ? Math.min(600, cell.lay.row * 70 + cell.lay.col * 35) : 0) + (root.heroTid !== "" ? 140 : 0) }
+                        PauseAnimation { duration: cell.tid === root.heroTid ? 0 : (cell.lay ? Math.min(260, cell.lay.row * 40 + cell.lay.col * 20) : 0) + (root.heroTid !== "" ? 50 : 0) }
                         NumberAnimation { target: cell; property: "enterP"; to: 1; duration: cell.tid === root.heroTid ? Theme.turnstileMs * 0.7 : Theme.turnstileMs + 80; easing.type: Easing.OutCubic }
                     }
                     SequentialAnimation {
