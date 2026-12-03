@@ -81,7 +81,13 @@ QVariantMap flatItem(const QJsonObject &h) {
     m["name"] = h["name"].toString();
     m["summary"] = h["summary"].toString();
     m["icon"] = h["icon"].toString();
-    m["category"] = h["main_categories"].isArray() ? h["main_categories"].toArray().first().toString() : h["main_categories"].toString();
+    const QJsonValue mc = h["main_categories"];
+    if (mc.isArray()) {
+        const QJsonArray cats = mc.toArray();
+        m["category"] = cats.isEmpty() ? QString() : cats.first().toString();
+    } else {
+        m["category"] = mc.toString();
+    }
     m["developer"] = h["developer_name"].toString();
     m["version"] = "";
     return m;

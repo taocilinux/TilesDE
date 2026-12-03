@@ -143,6 +143,7 @@ mod linux {
         winit: Option<WinitData>,
         // touch routing: did the active touch go to a client (true) or get consumed by an edge gesture
         touch_to_client: bool,
+        last_touch_pos: Point<f64, Logical>,
         mouse_down: bool,
         mouse_pos: Point<f64, Logical>,
         stats: Vec<f64>,
@@ -531,17 +532,17 @@ mod linux {
             }
             // real touchscreens (nested: only if the parent forwards touch)
             InputEvent::TouchDown { event } => {
-                let g = state.logical_size();
                 let p = state.phys_to_logical(event.x(), event.y());
-                let _ = g;
+                state.last_touch_pos = p;
                 state.touch_down(p, event.time_msec());
             }
             InputEvent::TouchMotion { event } => {
                 let p = state.phys_to_logical(event.x(), event.y());
+                state.last_touch_pos = p;
                 state.touch_motion(p, event.time_msec());
             }
             InputEvent::TouchUp { event } => {
-                let p = state.mouse_pos;
+                let p = state.last_touch_pos;
                 state.touch_up(p, event.time_msec());
             }
             // mouse emulates one finger so the nested prototype is drivable with a pointer
@@ -782,6 +783,7 @@ mod linux {
             compositor_sock_path: comp_sock_path.clone(),
             winit: None,
             touch_to_client: false,
+            last_touch_pos: (0.0, 0.0).into(),
             mouse_down: false,
             mouse_pos: (0.0, 0.0).into(),
             stats: vec![],

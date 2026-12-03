@@ -240,7 +240,7 @@ void TermSession::sendKey(int k, int mods) {
         uint32_t c = uint32_t(k);
         if (c >= 'A' && c <= 'Z' && !(mods & Qt::ShiftModifier)) c += 32;   // Qt letter keys are upper case
         vterm_keyboard_unichar(m_vt, c, VTermModifier(vm));
-    } else if (k >= 0x7f) vterm_keyboard_unichar(m_vt, uint32_t(k), VTermModifier(vm));
+    } else if (k > 0x7f && k <= 0x10ffff) vterm_keyboard_unichar(m_vt, uint32_t(k), VTermModifier(vm));
 }
 
 void TermSession::damage(int first, int last) {

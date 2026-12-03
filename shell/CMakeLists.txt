@@ -12,11 +12,11 @@ pkg_check_modules(VTERM REQUIRED IMPORTED_TARGET vterm)
 option(TILES_DEMO_DATA "Seed demo mail/contacts/notes/calendar/music/weather data (dev only; env TILES_DEMO=1 also enables it at runtime)" OFF)
 qt_add_executable(flowde-shell src/main.cpp src/Services.cpp src/Services.h src/AppModel.cpp src/AppModel.h src/AppStore.cpp src/AppStore.h)
 
-set(QML_FILES qml/Main.qml qml/Theme.qml qml/GlassPanel.qml qml/Wallpaper.qml qml/StatusBar.qml
+set(QML_FILES qml/Main.qml qml/SpringValue.qml qml/HydrogenHome.qml qml/HIcon.qml qml/HLock.qml qml/HShade.qml qml/HSwitcher.qml qml/Theme.qml qml/GlassPanel.qml qml/Wallpaper.qml qml/StatusBar.qml
   qml/GestureBar.qml qml/LockScreen.qml qml/HomeScreen.qml qml/AppSwitcher.qml qml/Shade.qml
   qml/AppIcon.qml qml/GlassIcon.qml qml/AppPage.qml qml/Toggle.qml qml/SliderRow.qml
   qml/MetroTile.qml qml/TileGlyph.qml qml/TileGallery.qml qml/StartScreen.qml qml/AllApps.qml qml/AlphaJump.qml qml/NavBar.qml qml/PageSlide.qml qml/EdgeBackGesture.qml qml/TilePresets.js
-  qml/TileFaces.qml qml/TileGroupHeader.qml qml/LiveTiles.qml
+  qml/TileFaces.qml qml/TileGroupHeader.qml qml/LiveTiles.qml qml/CompositorLayer.qml qml/AppWindow.qml qml/ImTarget.qml
   qml/Pivot.qml qml/PivotPage.qml qml/MetroToggle.qml qml/MetroDropdown.qml qml/TilesKeyboard.qml qml/MetroButton.qml qml/MetroTextField.qml
   qml/MetroListRow.qml qml/MetroSlider.qml qml/MetroColorGrid.qml qml/MetroSectionHeader.qml qml/AppBar.qml qml/ControlsGallery.qml
   qml/SettingsApp.qml qml/SettingsHome.qml
@@ -31,7 +31,7 @@ if(TARGET Qt6::WebEngineQuick)
 endif()
 set_source_files_properties(qml/Theme.qml qml/LiveTiles.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
 
-qt_add_qml_module(flowde-shell URI FlowShell VERSION 1.0 SOURCES src/Personalise.cpp src/Personalise.h src/Sys.cpp src/Sys.h src/TermSession.cpp src/TermSession.h src/StoreBackend.cpp src/StoreBackend.h QML_FILES ${QML_FILES} NO_RESOURCE_TARGET_PATH)
+qt_add_qml_module(flowde-shell URI FlowShell VERSION 1.0 SOURCES src/Personalise.cpp src/Personalise.h src/Sys.cpp src/Sys.h src/Session.cpp src/Session.h src/ImBridge.cpp src/ImBridge.h src/ChildEnv.h src/TermSession.cpp src/TermSession.h src/StoreBackend.cpp src/StoreBackend.h QML_FILES ${QML_FILES} NO_RESOURCE_TARGET_PATH)
 qt_add_shaders(flowde-shell "flowde-shaders" PREFIX "/FlowShell" FILES shaders/glass.frag shaders/wallpaper.frag shaders/icon.frag
   OUTPUTS shaders/glass.frag.qsb shaders/wallpaper.frag.qsb shaders/icon.frag.qsb BATCHABLE
   GLSL "100 es,120,150" NOHLSL NOMSL)

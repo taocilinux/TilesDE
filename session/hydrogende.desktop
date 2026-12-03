@@ -1,0 +1,6 @@
+[Desktop Entry]
+Name=HydrogenDE
+Comment=Spring-physics phone shell (OxygenOS-style motion)
+Exec=/usr/local/bin/hydrogende-session
+Type=Application
+DesktopNames=HydrogenDE

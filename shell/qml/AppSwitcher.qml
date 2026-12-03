@@ -8,6 +8,8 @@ Item {
     signal closedAll
     signal closedOne(string name)
     property var running: []
+    property var thumbs: []            // compositor windows [{_n, thumb}]: snapshot shown on the card
+    function thumbFor(n) { const w = thumbs.find(o => o._n === n); return w ? w.thumb : "" }
     visible: opacity > 0.02
 
     Text {
@@ -54,7 +56,8 @@ Item {
                 Rectangle {
                     anchors { top: bar.bottom; left: parent.left; right: parent.right; bottom: parent.bottom; margins: 8 }
                     color: Theme.accent; radius: Theme.tileRadius; opacity: Theme.tileOpacity
-                    TileGlyph { anchors.centerIn: parent; size: 56; name: String(cell.modelData).toLowerCase(); color: Theme.onColor(Theme.accent) }
+                    Image { anchors.fill: parent; source: root.thumbFor(String(cell.modelData)); visible: source != ""; fillMode: Image.PreserveAspectCrop; horizontalAlignment: Image.AlignHCenter; verticalAlignment: Image.AlignTop }
+                    TileGlyph { visible: root.thumbFor(String(cell.modelData)) === ""; anchors.centerIn: parent; size: 56; name: String(cell.modelData).toLowerCase(); color: Theme.onColor(Theme.accent) }
                 }
                 MouseArea { id: ma; anchors.fill: parent; onClicked: root.picked(String(cell.modelData)) }
                 MouseArea { anchors { top: parent.top; right: parent.right } width: 48; height: 44

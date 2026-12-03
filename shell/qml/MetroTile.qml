@@ -42,7 +42,11 @@ Item {
     width: Theme.tileW(size, screenW)
     height: Theme.tileH(size, screenW)
 
-    function sceneRect() { return root.mapToItem(null, 0, 0, width, height) }
+    function sceneRect() {
+        let p = root
+        while (p.parent && p.parent.parent) p = p.parent
+        return root.mapToItem(p === root ? null : p, 0, 0, width, height)
+    }
 
     // normalised touch position in [-1, 1]
     readonly property real nx: width > 0 ? Math.max(-1, Math.min(1, (touch.x - width / 2) / (width / 2))) : 0
