@@ -1,0 +1,6 @@
+#!/bin/sh
+# Starts the shell: a user build (~/tilesde-build/b/flowde-shell) wins over the installed one,
+# so a rebuild takes effect on the next login without root.
+B="$HOME/tilesde-build/b/flowde-shell"
+[ -x "$B" ] || B=/usr/local/bin/flowde-shell
+exec "$B"

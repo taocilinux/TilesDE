@@ -8,7 +8,7 @@ Item {
     id: root
     property string filter: ""
     signal launched(string name, rect r)
-    signal pinRequested(string name)
+    signal pinRequested(string name, string glyph)
     signal searchRequested()
 
     readonly property int rowH: 72
@@ -212,8 +212,8 @@ Item {
                     anchors.fill: parent
                     pressAndHoldInterval: 450
                     onClicked: {
-                        const p = ico.mapToItem(null, 0, 0)
-                        root.launched(row.modelData.name, Qt.rect(p.x, p.y, ico.width, ico.height))
+                        const r = ico.mapToItem(root, 0, 0, ico.width, ico.height)
+                        root.launched(row.modelData.name, r)
                     }
                     onPressAndHold: {
                         const p = ico.mapToItem(root, 0, 0)

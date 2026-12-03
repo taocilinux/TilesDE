@@ -9,9 +9,10 @@ Window {
     // FLOWDE_SIZE=WxH sets the window size; the UI keeps its 540 px design width and scales to fit.
     width: StartSize.width; height: StartSize.height
     color: "black"
-    title: "TilesDE"
+    title: HydrogenMode ? "HydrogenDE" : "TilesDE"
 
     // "lock" | "home" | "switcher" | "app"
+    readonly property var home: homeLoader.item
     property var openApps: []
     property string appName: ""
     property rect appRect: Qt.rect(240, 560, 62, 62)
@@ -20,7 +21,21 @@ Window {
     property bool appSwipe: false      // left-edge back swipe in progress (finger drives appP)
     property real appP: 0
     // response ~0.4 s, damping ratio ~0.85 (see docs/mobile-motion.md)
-    Behavior on appP { enabled: !win.appDrag && !win.appSwipe && !Theme.reduceMotion; SpringAnimation { spring: 4.2; damping: 0.38; epsilon: 0.001; mass: 1 } }
+    // appP is the goal (set by gestures and page changes); appS is what is drawn: a real spring (SpringValue) that keeps
+    // velocity when retargeted, and follows the finger exactly while a drag is active. Opening vs closing use different
+    // spring tunes (Android SystemUI launch: k~450, zeta~0.96).
+    readonly property real appS: appSpring.value
+    SpringValue {
+        id: appSpring
+        target: win.appP
+        rigid: win.appDrag || win.appSwipe
+        instant: Theme.reduceMotion
+        stiffness: win.appP > 0.5 ? 420 : 520
+        dampingRatio: win.appP > 0.5 ? 0.94 : 0.98
+    }
+    function swPicked(n) { appRect = Qt.rect(root.width / 2 - 31, root.height / 2 - 31, 62, 62); if (!extPick(n)) openApp(n, appRect, false) }
+    function swClosedAll() { openApps = []; wmSend("closeall"); page = "home" }
+    function swClosedOne(n) { const w = extWins.find(o => o._n === n); if (w) wmSend("close " + w.id); else openApps = openApps.filter(x => x !== n) }
     // Starts on touch-up, never waits for the app: one progress value (appP) drives the shared element.
     function openApp(name, rect, launching) {
         if (name === "Settings") { openSettings(""); return }
@@ -30,7 +45,7 @@ Window {
             for (let i = 0; i < Apps.count; i++) {
                 const a = Apps.get(i)
                 if (a && a.name === name) {
-                    if (extPick(name)) return
+                    if (extPick(name, a.appId)) return
                     Apps.launch(i); launching = true
                     break
                 }
@@ -74,44 +89,57 @@ Window {
     // $XDG_RUNTIME_DIR/tiles-wm.json; commands go to its fifo. extShown = sway con_id of the visible one (0 = none).
     property var extWins: []
     property int extShown: 0
+    // Compositor mode (CompositorMode): the shell itself is the Wayland compositor (CompositorLayer.qml); tiles-wm.py is only
+    // used when the shell runs as a client under Sway.
+    readonly property var comp: compLoader.item
     property string wmScript: {
+        if (CompositorMode) return ""
         const c = [Sys.home() + "/flowde-shell-build/tools/tiles-wm.py", "/usr/share/tilesde/tiles-wm.py"]
         for (const f of c) if (Sys.exists(f)) return f
         return ""
     }
-    function wmSend(cmd) { Sys.launch("sh", ["-c", 'echo "$0" > "${XDG_RUNTIME_DIR:-/run/user/1000}/tiles-wm.fifo"', cmd]) }
+    function wmSend(cmd) { if (comp) { comp.command(cmd); return } Sys.launch("sh", ["-c", 'echo "$0" > "${XDG_RUNTIME_DIR:-/run/user/1000}/tiles-wm.fifo"', cmd]) }
     readonly property var extNames: extWins.map(w => w._n)
-    function extPick(name) { const w = extWins.find(o => o._n === name); if (w) wmSend("show " + w.id); return !!w }
+    function extPick(name, appId) {
+        const id = (appId || "").replace(/\.desktop$/, "").toLowerCase(), nm = name.toLowerCase()
+        const w = extWins.find(o => o._n === name || (id !== "" && o.app_id.toLowerCase() === id) || o.app_id.toLowerCase() === nm)
+        if (w) wmSend("show " + w.id)
+        return !!w
+    }
+    function applyWm(d) {
+        const l = d.wins; for (let i = 0; i < l.length; ++i) l[i]._n = l[i].app_id.charAt(0).toUpperCase() + l[i].app_id.slice(1)
+        const seen = {}
+        for (const w of l) { if (seen[w._n]) w._n += " " + w.id; seen[w._n] = 1 }
+        const was = win.extShown
+        win.extWins = l; win.extShown = d.shown
+        if (d.shown > 0 && was !== d.shown && win.page === "lock") win.page = "home"
+        if (d.shown > 0 && win.appLaunching) { launchTimer.stop(); win.appLaunching = false; win.openApps = win.openApps.filter(x => x !== win.appName) }
+        if (d.shown > 0) {
+            win.shadeP = 0
+            if (!win.comp) win.page = win.page === "switcher" ? "home" : win.page
+            else if (win.page !== "app") { win.appName = (l.find(o => o.id === d.shown) || {})._n || ""; win.page = "app" }   // window opened from the switcher / by itself
+        }
+    }
     Timer {
         interval: 400; repeat: true; running: win.wmScript !== ""
         onTriggered: {
             const t = Sys.readText(Sys.runtimeDir() + "/tiles-wm.json", 65536)
             if (t === "" || t === win._extRaw) return
             win._extRaw = t
-            try {
-                const d = JSON.parse(t)
-                const l = d.wins; for (let i = 0; i < l.length; ++i) l[i]._n = l[i].app_id.charAt(0).toUpperCase() + l[i].app_id.slice(1)
-                const seen = {}
-                for (const w of l) { if (seen[w._n]) w._n += " " + w.id; seen[w._n] = 1 }
-                const was = win.extShown
-                win.extWins = l; win.extShown = d.shown
-                if (d.shown > 0 && was !== d.shown && win.page === "lock") win.page = "home"
-                if (d.shown > 0 && win.appLaunching) { launchTimer.stop(); win.appLaunching = false; win.openApps = win.openApps.filter(x => x !== win.appName) }
-                if (d.shown > 0) { win.shadeP = 0; win.page = win.page === "switcher" ? "home" : win.page }
-            } catch (e) {}
+            try { win.applyWm(JSON.parse(t)) } catch (e) {}
         }
     }
+    Connections { target: win.comp; ignoreUnknownSignals: true; function onStateChanged() { win.applyWm(win.comp.state()) } }
     property string _extRaw: ""
     Timer { id: launchTimer; interval: 8000; onTriggered: if (win.appLaunching) win.gesture("home") }
     
     property string page: ["shade","centre","search","apps","edit","alpha"].indexOf(StartPage) >= 0 ? "home" : StartPage
-    property bool lockDragging: false
     property real lockP: StartPage === "lock" ? 0 : 1
     property real shadeP: StartPage === "shade" ? 1 : 0
     property real switchP: StartPage === "switcher" ? 1 : 0
     onPageChanged: { lockP = page === "lock" ? 0 : 1; switchP = page === "switcher" ? 1 : 0; appP = page === "app" ? 1 : 0 }
 
-    Behavior on lockP { enabled: !win.lockDragging && !Theme.reduceMotion; SpringAnimation { spring: 3.2; damping: 0.32; epsilon: 0.002; mass: 1; modulus: 0 } }
+    Behavior on lockP { enabled: !lockDrag.active && !Theme.reduceMotion; SpringAnimation { spring: 3.2; damping: 0.32; epsilon: 0.002; mass: 1; modulus: 0 } }
     Behavior on shadeP { enabled: !shadeDrag.active && !shadeCloseDrag.active && !Theme.reduceMotion; SpringAnimation { spring: 3.4; damping: 0.3; epsilon: 0.002 } }
     Behavior on switchP { enabled: !Theme.reduceMotion; SpringAnimation { spring: 3.2; damping: 0.32; epsilon: 0.002 } }
 
@@ -177,53 +205,33 @@ Window {
     }
 
     // on-screen keyboard: shown while a text field has focus (TilesKeyboard types into that field)
-    // third-party windows: the OSK types into them through wtype (virtual keyboard protocol); toggled by the tab above the nav bar
     property bool extOsk: false
     onExtShownChanged: if (extShown <= 0) extOsk = false
-    Item {
-        id: extTarget
-        property string text: ""
-        property int cursorPosition: 0
-        readonly property int length: text.length
-        property int inputMethodHints: 0
-        property int selectionStart: 0
-        property int selectionEnd: 0
-        property string selectedText: ""
-        property bool readOnly: false
-        property var _q: []
-        Timer { id: extFlush; interval: 25; onTriggered: { const a = extTarget._q; extTarget._q = []; if (a.length) Sys.launch("wtype", a) } }
-        function _push(args) { _q = _q.concat(args); extFlush.restart() }
-        function insert(p, t) {
-            text = text.slice(0, p) + t + text.slice(p)
-            const parts = t.split("\n")
-            const a = []
-            for (let i = 0; i < parts.length; ++i) {
-                if (i > 0) a.push("-k", "Return")
-                if (parts[i] === "-") a.push("-k", "minus"); else if (parts[i] !== "") a.push(parts[i])
-            }
-            _push(a)
-        }
-        function remove(s, e) {
-            text = text.slice(0, s) + text.slice(e)
-            const a = []
-            for (let i = 0; i < e - s; ++i) a.push("-k", "BackSpace")
-            _push(a)
-        }
-        function accepted() { _push(["-k", "Return"]) }
-    }
     readonly property Item focusTarget: {
-        if (win.extOsk) return extTarget
+        if (comp && (comp.imActive || (win.extOsk && win.extShown > 0))) return comp.imTarget          // focused Wayland client field (text-input-v3)
         const f = win.activeFocusItem
         return (f && typeof f.cursorPosition === "number" && typeof f.insert === "function" && !f.readOnly) ? f : null
     }
     property bool oskDismissed: false
     onFocusTargetChanged: oskDismissed = false
     // keyboard belongs to the app when the focused field lives inside it: it rides the app frame off screen
-    function inApp(it) { while (it) { if (it === appPage) return true; it = it.parent } return false }
+    function inApp(it) { while (it) { if (it === appPage || (comp && it === comp)) return true; it = it.parent } return false }
     readonly property bool kbInApp: focusTarget !== null && inApp(focusTarget)
-    onAppPChanged: if (appP < 0.01 && page !== "app" && kbInApp) win.contentItem.forceActiveFocus()
+    onAppSChanged: if (appS < 0.01 && page !== "app" && kbInApp) win.contentItem.forceActiveFocus()
 
+    // snapshots of in-shell apps for the switcher cards, taken as the app page is left
+    property var nativeThumbs: []
+    property bool swHeld: false
+    function snapApp() {
+        if (page !== "app" || comp || appName === "") return
+        const n = appName
+        appPage.grabToImage(function (r) {
+            if (!r) return
+            win.nativeThumbs = win.nativeThumbs.filter(o => o._n !== n).concat([{ _n: n, thumb: r.url }])
+        }, Qt.size(Math.round(root.width / 2), Math.round(root.height / 2)))
+    }
     function gesture(name) {
+        if (name === "home" || name === "switcher") snapApp()
         if (extShown > 0 && name !== "back") wmSend("hide")          // app windows stay running, listed in the switcher
         if (name === "back") { if (page !== "lock" || kb.shown || shadeP > 0.5) backStack(); return }
         if (page === "lock" && name !== "shade" && name !== "qs") return
@@ -243,7 +251,7 @@ Window {
     // Back: the first closer that has something to close consumes the gesture (topmost layer first).
     function backStack() {
         const closers = [
-            () => { if (!kb.shown) return false; oskDismissed = true; return true },                          // keyboard
+            () => { if (!kb.shown) return false; oskDismissed = true; extOsk = false; return true },          // keyboard
             () => { if (extShown <= 0) return false; wmSend("close " + extShown); return true },             // third-party window
             () => { if (shadeP <= 0.5) return false; shadeP = 0; return true },                              // shade / quick settings
             () => { if (overlay === "") return false; overlay = ""; return true },                           // overlay (controls gallery)
@@ -257,6 +265,18 @@ Window {
         return false
     }
 
+    // Native session (compositor mode): power button, idle, lock-before-sleep, volume keys, rotation
+    function screenSleep() { if (Session.screenOn) { shadeP = 0; page = "lock"; lockP = 0; Session.screenOff() } }
+    Connections {
+        target: Session
+        function onPowerPressed() { if (Session.screenOn) win.screenSleep(); else Session.screenWake() }
+        function onPowerHeld() { win.screenCmd("shade") }
+        function onIdle() { win.screenSleep() }
+        function onLockRequested() { win.screenSleep() }
+        function onVolumeKey(d) { Services.volume = Services.volume + d * 0.06 }
+    }
+    Rectangle { anchors.fill: parent; z: 1000; color: "black"; visible: CompositorMode && !Session.screenOn
+        MouseArea { anchors.fill: parent; onClicked: Session.screenWake() } }
     Timer { id: scrollLater; interval: Theme.turnstileMs + 400; onTriggered: win.scrollSettings("end") }
 
     Item {
@@ -264,8 +284,8 @@ Window {
         // design width 540; height follows the window aspect
         width: 540; height: Math.round(win.height * 540 / Math.max(1, win.width))
         scale: win.width / 540; transformOrigin: Item.TopLeft
-        Wallpaper { id: wall; anchors.fill: parent; visible: win.lockP < 0.995 }
-        Rectangle { anchors.fill: parent; color: "black"; opacity: win.lockP }
+        Wallpaper { id: wall; anchors.fill: parent; visible: HydrogenMode || win.lockP < 0.995 }
+        Rectangle { anchors.fill: parent; color: "black"; opacity: HydrogenMode ? 0 : win.lockP }
         // one shared, quarter-resolution snapshot of the wallpaper feeds every glass panel
         ShaderEffectSource {
             id: bsrc
@@ -278,30 +298,51 @@ Window {
             Timer { interval: 400; running: true; onTriggered: bsrc.scheduleUpdate() }
         }
 
-        HomeScreen {
-            id: home
+        Loader {
+            id: homeLoader
             anchors.fill: parent
-            anchors.topMargin: 0
-            scale: Theme.tiles ? (1 - 0.06 * win.appP) : (0.96 + 0.04 * win.lockP * (1 - win.switchP * 0.6)) * (1 - 0.06 * win.appP)
-            topInset: 28; bottomInset: 56; kbH: kb.visibleH
-            opacity: win.page === "switcher" ? 0.0 : 1      // lock screen is opaque and slides off, revealing this
-            transform: Translate { x: win.appDrag ? 0 : -0.3 * root.width * win.appP }   // shifts left under a sliding app page
+            sourceComponent: HydrogenMode ? hydComp : tilesComp
             // hidden under a full-screen Settings/controls layer: 3D tile flips otherwise poke through it
             visible: win.overlay === "" && !(win.settingsOpen && settings.opacity > 0.99)
-            dim: 0.28 * win.appP
-            onLaunched: (n, r, real) => win.openApp(n, r, real)
-            Connections { target: home.allApps; function onSearchRequested() { win.gesture("search") } }
+            opacity: win.page === "switcher" ? 0.0 : 1      // lock screen is opaque and slides off, revealing this
+            scale: (HydrogenMode ? 1 : (Theme.tiles ? 1 : 0.96 + 0.04 * win.lockP * (1 - win.switchP * 0.6))) * (1 - 0.06 * win.appS)
+            transform: Translate { x: win.appDrag ? 0 : -0.3 * root.width * win.appS }   // shifts left under a sliding app page
         }
-        AppSwitcher {
+        Component { id: tilesComp
+            HomeScreen {
+                anchors.fill: parent
+                topInset: 28; bottomInset: 56; kbH: kb.visibleH
+                dim: 0.28 * win.appS
+                onLaunched: (n, r, real) => win.openApp(n, r, real)
+                Connections { target: allApps; function onSearchRequested() { win.gesture("search") } }
+            } }
+        Component { id: hydComp
+            HydrogenHome {
+                anchors.fill: parent
+                topInset: 28; bottomInset: 56; kbH: kb.visibleH
+                dim: 0.28 * win.appS
+                onLaunched: (n, r, real) => { Session.haptic("button-pressed"); win.openApp(n, r, real) }
+            } }
+        Loader {
             anchors.fill: parent
             opacity: win.switchP
             scale: 0.9 + 0.1 * win.switchP
-            running: win.openApps.concat(win.extNames)
-            onPicked: (n) => { if (!win.extPick(n)) win.openApp(n, Qt.rect(root.width / 2 - 31, root.height / 2 - 31, 62, 62), false) }
-            onClosedAll: { win.openApps = []; win.wmSend("closeall"); win.page = "home" }
-            onClosedOne: (n) => { const w = win.extWins.find(o => o._n === n); if (w) win.wmSend("close " + w.id); else win.openApps = win.openApps.filter(x => x !== n) }
+            sourceComponent: HydrogenMode ? hSwComp : swComp
+            onLoaded: item.anchors.fill = this
         }
-        AppPage { id: appPage; anchors.fill: parent; name: win.appName; from: win.appRect; p: win.appP; sw: root.width; sh: root.height; launching: win.appLaunching; kbH: kb.visibleH; z: 15; shrink: win.appDrag; onBack: win.gesture("home") }
+        Component { id: swComp; AppSwitcher { running: win.openApps.concat(win.extNames); thumbs: win.extWins.concat(win.nativeThumbs)
+            onPicked: (n) => win.swPicked(n); onClosedAll: win.swClosedAll(); onClosedOne: (n) => win.swClosedOne(n) } }
+        Component { id: hSwComp; HSwitcher { running: win.openApps.concat(win.extNames); thumbs: win.extWins.concat(win.nativeThumbs)
+            onPicked: (n) => win.swPicked(n); onClosedAll: win.swClosedAll(); onClosedOne: (n) => win.swClosedOne(n) } }
+        // Wayland windows of third-party apps (compositor mode only)
+        Loader {
+            id: compLoader
+            anchors.fill: parent; z: 15
+            Component.onCompleted: if (CompositorMode) setSource("CompositorLayer.qml", {
+                host: win, p: Qt.binding(() => win.appS), from: Qt.binding(() => win.appRect), shrink: Qt.binding(() => win.appDrag),
+                kbH: Qt.binding(() => kb.visibleH), autoShow: Qt.binding(() => win.page !== "lock") })
+        }
+        AppPage { id: appPage; anchors.fill: parent; name: win.appName; from: win.appRect; p: win.appS; sw: root.width; sh: root.height; launching: win.appLaunching; kbH: kb.visibleH; z: 15; shrink: win.appDrag; onBack: win.gesture("home") }
         SettingsApp {
             id: settings
             anchors.fill: parent; anchors.bottomMargin: 56 + kb.visibleH; z: 16
@@ -319,7 +360,10 @@ Window {
             visible: win.overlay === "controls"
             Loader { anchors.fill: parent; anchors.topMargin: 36; anchors.bottomMargin: 56; active: parent.visible; sourceComponent: ControlsGallery {} }
         }
-        LockScreen { id: lock; anchors.fill: parent; progress: win.lockP }
+        Loader { id: lockLoader; anchors.fill: parent; z: 19
+            sourceComponent: HydrogenMode ? hLockComp : lockComp }
+        Component { id: lockComp; LockScreen { progress: win.lockP } }
+        Component { id: hLockComp; HLock { progress: win.lockP } }
 
         // left-edge back swipe: current page follows the finger, the previous one peeks beneath
         EdgeBackGesture {
@@ -338,29 +382,21 @@ Window {
         }
 
         // lock: swipe up. Full-size pickable layer so the home screen underneath never takes the touch.
-        // MouseArea (touch is delivered as synthesized mouse), follows the finger 1:1, releases into the spring on lockP.
-        MouseArea {
-            id: lockArea
+        Item {
             anchors.fill: parent; z: 19
-            enabled: win.page === "lock"; visible: win.page === "lock"
-            property real y0: 0
-            property real ly: 0
-            property real lt: 0
-            property real vy: 0
-            onPressed: (m) => { y0 = m.y; ly = m.y; lt = Date.now(); vy = 0; win.lockDragging = true }
-            onPositionChanged: (m) => {
-                const now = Date.now(), dt = now - lt
-                if (dt > 0) vy = 0.6 * vy + 0.4 * ((m.y - ly) / dt * 1000)
-                ly = m.y; lt = now
-                win.lockP = Math.max(0, Math.min(1, -(m.y - y0) / root.height))
+            visible: win.page === "lock"
+            DragHandler {
+                id: lockDrag
+                enabled: win.page === "lock"
+                target: null; xAxis.enabled: false; dragThreshold: 4
+                grabPermissions: PointerHandler.CanTakeOverFromAnything
+                // lock screen follows the finger 1:1 (LockScreen.y = -progress * height)
+                onTranslationChanged: if (active) win.lockP = Math.max(0, Math.min(1, -translation.y / root.height))
+                onActiveChanged: if (!active) {
+                    if (win.lockP > 0.25 || centroid.velocity.y < -900) win.page = "home"
+                    else { win.page = "lock"; win.lockP = 0 }
+                }
             }
-            function _end() {
-                win.lockDragging = false
-                if (win.lockP > 0.25 || vy < -900) win.page = "home"
-                else { win.page = "lock"; win.lockP = 0 }
-            }
-            onReleased: _end()
-            onCanceled: _end()
         }
 
         StatusBar { id: sbar; anchors { top: parent.top; left: parent.left; right: parent.right } z: 20; ink: win.lockP < 0.5 ? "white" : Theme.text }
@@ -374,12 +410,9 @@ Window {
                 onActiveChanged: if (!active) win.shadeP = win.shadeP > 0.3 ? 1 : 0
             }
         }
-        Shade {
-            id: shade; z: 30
-            width: parent.width; height: parent.height
-            progress: win.shadeP
-            onOpenSettings: win.openSettings("home")
-            onLockRequested: { win.shadeP = 0; win.page = "lock"; win.lockP = 0 }
+        Item {
+            id: shadeHost; z: 30; anchors.fill: parent; visible: win.shadeP > 0.001
+            Loader { anchors.fill: parent; sourceComponent: HydrogenMode ? hShadeComp : shadeComp }
             // swipe up on shade closes it
             DragHandler {
                 id: shadeCloseDrag
@@ -388,6 +421,10 @@ Window {
                 onActiveChanged: if (!active) win.shadeP = win.shadeP > 0.7 ? 1 : 0
             }
         }
+        Component { id: shadeComp; Shade { width: root.width; height: root.height; progress: win.shadeP
+            onOpenSettings: win.openSettings("home"); onLockRequested: { win.shadeP = 0; win.page = "lock"; win.lockP = 0 } } }
+        Component { id: hShadeComp; HShade { width: root.width; height: root.height; progress: win.shadeP
+            onOpenSettings: win.openSettings("home"); onLockRequested: { win.shadeP = 0; win.page = "lock"; win.lockP = 0 } } }
         // status bar above shade too
         StatusBar { anchors { top: parent.top; left: parent.left; right: parent.right } z: 40; visible: win.shadeP > 0.01; ink: Theme.text }
         TilesKeyboard {
@@ -395,16 +432,16 @@ Window {
             anchors { left: parent.left; right: parent.right; bottom: parent.bottom; bottomMargin: 56 }
             target: win.focusTarget
             shown: win.focusTarget !== null && !win.oskDismissed && win.lockP > 0.9
-            onHideRequested: win.oskDismissed = true
-            transform: Translate { y: win.kbInApp ? Math.max(0, Math.min(1, 1 - win.appP)) * (kb.height + 56) : 0 }
+            onHideRequested: { win.oskDismissed = true; win.extOsk = false }
+            transform: Translate { y: win.kbInApp ? Math.max(0, Math.min(1, 1 - win.appS)) * (kb.height + 56) : 0 }
         }
         // keyboard tab for third-party windows (they have no text-input hook yet)
         Rectangle {
-            z: 44; visible: win.extShown > 0 && !kb.shown && win.lockP > 0.9
+            z: 44; visible: win.comp !== null && win.extShown > 0 && !kb.shown && win.lockP > 0.9
             width: 64; height: 26; color: Theme.dark ? "#cc202020" : "#ccdddddd"
             anchors { right: parent.right; bottom: parent.bottom; bottomMargin: 56; rightMargin: 12 }
             Text { anchors.centerIn: parent; text: "\u2328"; color: Theme.text; font.pixelSize: 18 }
-            MouseArea { anchors.fill: parent; anchors.margins: -8; onClicked: { extTarget.text = ""; extTarget.cursorPosition = 0; win.extOsk = true; win.oskDismissed = false } }
+            MouseArea { anchors.fill: parent; anchors.margins: -8; onClicked: { if (win.comp) { win.extOsk = true; win.oskDismissed = false } } }
         }
         Connections { target: kb; function onVisibleHChanged() { win.wmSend("kb " + (win.extShown > 0 ? Math.round(kb.visibleH) : 0)) } }
         NavBar {
@@ -415,11 +452,15 @@ Window {
             onBackHeld: win.gesture("switcher")
             onHome: win.gesture("home")
             onSearch: win.gesture("search")
-            onDragged: (dy) => { if (win.page === "app") { win.appDrag = true; win.appP = Math.max(0.15, Math.min(1, 1 - dy / (root.height * 0.6))) } }
+            Timer { id: holdSw; interval: 320
+                onTriggered: if (win.page === "app" && win.appDrag && win.appS < 0.85) { win.swHeld = true; win.appDrag = false; win.gesture("switcher") } }
+            onDragged: (dy) => { if (win.page === "app") { holdSw.restart(); win.appDrag = true; win.appP = Math.max(0.15, Math.min(1, 1 - dy / (root.height * 0.6))) } }
             onReleased: (dy, vy) => {
+                holdSw.stop()
+                if (win.swHeld) { win.swHeld = false; return }
                 if (win.page === "app") {
                     win.appDrag = false
-                    if (dy > root.height * 0.4) win.gesture("switcher")
+                    if (dy > root.height * 0.4 || (dy > root.height * 0.12 && Math.abs(vy) < 350)) win.gesture("switcher")
                     else if (dy > 70 || vy < -900) win.gesture("home"); else win.appP = 1
                 } else if (dy > 60) { (dy > root.height * 0.4 || vy >= -900) ? win.gesture("switcher") : win.gesture("home") }
             }

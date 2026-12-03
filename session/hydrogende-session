@@ -1,0 +1,8 @@
+#!/bin/sh
+# HydrogenDE session entry point: sway (wlroots compositor) + flowde-shell as the only client.
+export QT_QPA_PLATFORM=wayland QSG_RHI_BACKEND=opengl XDG_CURRENT_DESKTOP=sway HYDROGENDE=1
+CONF="$HOME/.config/hydrogende/sway.conf"
+[ -r "$CONF" ] || CONF=/etc/hydrogende/sway.conf
+# Keep logind from powering off on a power-key press while this session runs.
+exec systemd-inhibit --what=handle-power-key --who=HydrogenDE --why="HydrogenDE handles the power key" \
+  sway -c "$CONF"
